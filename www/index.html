@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Zombie Rush 3D — Daylight & Street Edition</title>
+  <title>Zombie Rush 3D — Jeans & Ammo Line Edition</title>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; background: #090d16; color: #f8fafc; font-family: system-ui, sans-serif; overflow: hidden; }
@@ -89,7 +89,6 @@
         <button class="tab secondary" data-tab="miscTab">Names & Smoke</button>
       </div>
 
-      <!-- Main Character (Crop + Rotate) -->
       <div id="playerTab">
         <label class="inline" style="margin-bottom:6px;">আপনার পিঠের নাম:</label>
         <input type="text" id="playerNameInput" class="full" maxlength="14" placeholder="যেমন: REFAT" />
@@ -110,7 +109,6 @@
         </div>
       </div>
 
-      <!-- Zombie Heads with Round Cropper -->
       <div id="zombiesTab" style="display:none;">
         <div class="row" style="margin-top:0; margin-bottom:8px;">
           <span style="font-size:12px; color:#94a3b8;">Slots: <strong id="slotCountTxt">12</strong></span>
@@ -143,12 +141,13 @@
   <script type="module">
     import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 
-    const STORAGE_KEY = "zombie_rush_realistic_v4";
+    const STORAGE_KEY = "zombie_rush_bd_street_v6";
     const DEFAULT_NAMES = ["DOPE", "HAZE", "PUFF", "SMOKE", "TOXIC", "VAPOR", "KUSH", "ASH", "BLAZE", "DRIFT", "WEEDZ", "Z-99"];
     const FIXED_SPEED = 14.5;
-    const BIKE_START_TIME = 40;
+    const BIKE_INTERVAL = 40;
     const BIKE_DURATION = 40;
     const DAY_CYCLE_SECONDS = 90;
+    const ZOMBIE_PANT_COLORS = [0x2563eb, 0xf8fafc, 0x111827]; // blue, white, black
 
     const state = Object.assign({
       playerName: "REFAT",
@@ -172,7 +171,6 @@
     }
     showIntroBanner();
 
-    // Right-side quotes: every 10s, stays 3s, alternates between two lines
     const sideQuoteEl = document.getElementById("sideQuote");
     const SIDE_QUOTES = ["চানতারা জামু না", "চেকাব্বর জামুনা আর কাকা"];
     let quoteIndex = 0, lastQuoteTrigger = -10, quoteHideTimer = null;
@@ -188,6 +186,7 @@
       }
     }
 
+    // HD Textures
     function makeRoadTexture() {
       const c = document.createElement("canvas"); c.width = 512; c.height = 512;
       const g = c.getContext("2d");
@@ -199,6 +198,38 @@
       }
       const t = new THREE.CanvasTexture(c);
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 18);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    function makeGrassTexture() {
+      const c = document.createElement("canvas"); c.width = 512; c.height = 512;
+      const g = c.getContext("2d");
+      g.fillStyle = "#15803d"; g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 12000; i++) {
+        const shade = Math.random();
+        g.fillStyle = shade > 0.5 ? "#16a34a" : "#14532d";
+        g.fillRect(Math.random() * 512, Math.random() * 512, 3, 5);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 26);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    function makeJeansTexture() {
+      const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#1d4ed8"; g.fillRect(0, 0, 256, 256);
+      // Denim diagonal weave + fade
+      g.strokeStyle = "rgba(191,219,254,0.14)"; g.lineWidth = 2;
+      for (let i = -256; i < 512; i += 8) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 256, 256); g.stroke();
+      }
+      // Seam stitch lines
+      g.strokeStyle = "#f59e0b"; g.setLineDash([8, 6]); g.lineWidth = 3;
+      g.strokeRect(10, 10, 236, 236);
+      const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       return t;
     }
@@ -320,19 +351,23 @@
       document.getElementById("zombieCropBox").style.display = "none";
     };
 
-    // Three.js Scene + Daylight Sun
+    // Three.js Scene + Blue Sky Dome + Grass Ground
     const scene = new THREE.Scene();
-    const skyColor = new THREE.Color(0x93c5fd);
+    const skyColor = new THREE.Color(0x38bdf8);
     scene.background = skyColor.clone();
-    scene.fog = new THREE.Fog(0x93c5fd, 24, 92);
+    scene.fog = new THREE.Fog(0x7dd3fc, 28, 110);
 
-    const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 180);
+    const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 260);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(innerWidth, innerHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
+
+    const skyDomeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.BackSide, fog: false });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(180, 24, 24), skyDomeMat);
+    scene.add(skyDome);
 
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
     scene.add(ambientLight);
@@ -346,39 +381,53 @@
     dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
     scene.add(dirLight);
 
-    // Daylight Sun (soft warm-white) & Moon
     const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(4.4, 20, 20), new THREE.MeshBasicMaterial({ color: 0xfffbeb }));
     scene.add(sunMesh);
     const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 16), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
     scene.add(moonMesh);
 
+    const grassGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(220, 220),
+      new THREE.MeshStandardMaterial({ map: makeGrassTexture(), roughness: 0.95 })
+    );
+    grassGround.rotation.x = -Math.PI / 2; grassGround.position.set(0, -0.05, -55); grassGround.receiveShadow = true;
+    scene.add(grassGround);
+
     const LANE_X = [-4.5, -1.5, 1.5, 4.5];
     const road = new THREE.Mesh(
-      new THREE.PlaneGeometry(13.5, 150),
+      new THREE.PlaneGeometry(13.5, 160),
       new THREE.MeshStandardMaterial({ map: makeRoadTexture(), roughness: 0.85, metalness: 0.05 })
     );
-    road.rotation.x = -Math.PI / 2; road.position.z = -48; road.receiveShadow = true;
+    road.rotation.x = -Math.PI / 2; road.position.set(0, 0.01, -52); road.receiveShadow = true;
     scene.add(road);
 
     const stripes = [];
     for (let i = 0; i < 3; i++) {
-      for (let z = 8; z > -80; z -= 8) {
+      for (let z = 8; z > -84; z -= 8) {
         const m = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 4), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
-        m.rotation.x = -Math.PI / 2; m.position.set(-3 + i * 3, 0.03, z);
+        m.rotation.x = -Math.PI / 2; m.position.set(-3 + i * 3, 0.04, z);
         scene.add(m); stripes.push(m);
       }
     }
 
-    // Square Realistic Buildings + মুদি দোকান + Trees
+    // Bangladesh-style মুদি দোকান, Buildings & Trees
     const streetProps = [];
     const PALETTE = ["#64748b", "#57534e", "#475569", "#6b7280"];
+    const BD_SHOPS = [
+      { title: "মুদি দোকান", bg: "#ea580c", shade: "#f97316" },
+      { title: "ভাই ভাই স্টোর", bg: "#0284c7", shade: "#0ea5e9" },
+      { title: "বিসমিল্লাহ ট্রেডার্স", bg: "#15803d", shade: "#22c55e" },
+      { title: "চা-বিস্কুট ঘর", bg: "#b91c1c", shade: "#ef4444" }
+    ];
+
     function makeShopSignTexture(title, color) {
-      const c = document.createElement("canvas"); c.width = 256; c.height = 64;
+      const c = document.createElement("canvas"); c.width = 320; c.height = 72;
       const g = c.getContext("2d");
-      g.fillStyle = color; g.fillRect(0, 0, 256, 64);
-      g.fillStyle = "#fff"; g.font = "bold 26px sans-serif";
+      g.fillStyle = color; g.fillRect(0, 0, 320, 72);
+      g.strokeStyle = "#fef08a"; g.lineWidth = 5; g.strokeRect(4, 4, 312, 64);
+      g.fillStyle = "#fff"; g.font = "bold 30px sans-serif";
       g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(title, 128, 34);
+      g.fillText(title, 160, 38);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       return t;
     }
@@ -393,39 +442,61 @@
       return g;
     }
 
-    function createSquareBuilding(isShop) {
+    function createBanglaGroceryShop() {
+      const shop = BD_SHOPS[Math.floor(Math.random() * BD_SHOPS.length)];
       const g = new THREE.Group();
-      const size = isShop ? 6.6 : 6.8 + Math.random() * 1.4;
-      const h = isShop ? 5.6 : size;
-      const tex = makeBuildingTexture(PALETTE[Math.floor(Math.random() * PALETTE.length)], isShop);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(size, h, size), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78 }));
+      const w = 7.2, h = 5.4, d = 6.2;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: makeBuildingTexture("#d6d3d1", true), roughness: 0.82 }));
       body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true;
-      const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(size + 0.35, 0.45, size + 0.35), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
-      roofTrim.position.y = h + 0.2; roofTrim.castShadow = true;
-      g.add(body, roofTrim);
-      if (isShop) {
-        const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.05), new THREE.MeshBasicMaterial({ map: makeShopSignTexture("মুদি দোকান", "#ea580c"), side: THREE.DoubleSide }));
-        sign.position.set(0, 3.3, size / 2 + 0.06);
-        g.add(sign);
-      }
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.42, d + 0.8), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+      roof.position.y = h + 0.2; roof.castShadow = true;
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(w - 0.6, 0.24, 1.4), new THREE.MeshStandardMaterial({ color: shop.shade }));
+      awning.position.set(0, 2.75, d / 2 + 0.65); awning.rotation.x = 0.25; awning.castShadow = true;
+      const shutter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.3, 0.16), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.4, roughness: 0.6 }));
+      shutter.position.set(0, 1.15, d / 2 + 0.08);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.15), new THREE.MeshBasicMaterial({ map: makeShopSignTexture(shop.title, shop.bg), side: THREE.DoubleSide }));
+      sign.position.set(0, 3.85, d / 2 + 0.14);
+      g.add(body, roof, awning, shutter, sign);
       return g;
     }
 
-    for (let z = 6; z > -84; z -= 12) {
-      [-1, 1].forEach(side => {
-        const xBase = side * 10.6;
-        const prop = (Math.abs(z) % 24 === 0) ? createSquareBuilding(true) : (Math.random() > 0.45 ? createSquareBuilding(false) : createTree());
-        prop.position.set(xBase + (Math.random() - 0.5) * 0.8, 0, z);
+    function createSquareBuilding() {
+      const g = new THREE.Group();
+      const size = 6.8 + Math.random() * 1.4;
+      const tex = makeBuildingTexture(PALETTE[Math.floor(Math.random() * PALETTE.length)], false);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78 }));
+      body.position.y = size / 2; body.castShadow = true; body.receiveShadow = true;
+      const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(size + 0.35, 0.45, size + 0.35), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+      roofTrim.position.y = size + 0.2; roofTrim.castShadow = true;
+      g.add(body, roofTrim);
+      return g;
+    }
+
+    for (let z = 6; z > -88; z -= 12) {
+      [-1, 1].forEach((side, sIdx) => {
+        const xBase = side * 11.2;
+        let prop;
+        if (Math.abs(z) % 24 === 0 || (Math.abs(z) % 36 === 0 && sIdx === 1)) prop = createBanglaGroceryShop();
+        else if (Math.random() > 0.42) prop = createSquareBuilding();
+        else prop = createTree();
+        prop.position.set(xBase + (Math.random() - 0.5) * 0.6, 0, z);
         scene.add(prop); streetProps.push(prop);
       });
     }
 
-    function createHumanRig(bodyColor, isZombie, nameText) {
+    const jeansTex = makeJeansTexture();
+
+    function createHumanRig(bodyColor, isZombie, nameText, pantColor = 0x1d4ed8) {
       const root = new THREE.Group();
-      const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.34, 0.44), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 }));
+      const pelvis = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.34, 0.44),
+        isZombie ? new THREE.MeshStandardMaterial({ color: pantColor, roughness: 0.8 }) : new THREE.MeshStandardMaterial({ map: jeansTex, roughness: 0.85 })
+      );
       pelvis.position.y = 1.02; pelvis.castShadow = true;
+
       const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.5), new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.72 }));
       torso.position.y = 1.58; torso.castShadow = true;
+
       const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.22, 10), new THREE.MeshStandardMaterial({ color: isZombie ? 0x65a30d : 0xf1c27d }));
       neck.position.y = 2.12;
       root.add(pelvis, torso, neck);
@@ -437,57 +508,56 @@
       namePlane.position.set(0, 1.66, 0.28);
       root.add(namePlane);
 
-      function makeLimb(w, h, color, x, y) {
+      function makeLimb(w, h, mat, x, y) {
         const pivot = new THREE.Group(); pivot.position.set(x, y, 0);
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), mat);
         mesh.position.y = -h / 2; mesh.castShadow = true;
         pivot.add(mesh); root.add(pivot);
         return pivot;
       }
-      const leftLeg = makeLimb(0.28, 0.92, 0x0f172a, -0.22, 0.96);
-      const rightLeg = makeLimb(0.28, 0.92, 0x0f172a, 0.22, 0.96);
-      const leftArm = makeLimb(0.22, 0.76, bodyColor, -0.58, 1.98);
-      const rightArm = makeLimb(0.22, 0.76, bodyColor, 0.58, 1.98);
+
+      const legMat = isZombie
+        ? new THREE.MeshStandardMaterial({ color: pantColor, roughness: 0.82 })
+        : new THREE.MeshStandardMaterial({ map: jeansTex, roughness: 0.85 });
+      const armMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.8 });
+
+      const leftLeg = makeLimb(0.28, 0.92, legMat, -0.22, 0.96);
+      const rightLeg = makeLimb(0.28, 0.92, legMat, 0.22, 0.96);
+      const leftArm = makeLimb(0.22, 0.76, armMat, -0.58, 1.98);
+      const rightArm = makeLimb(0.22, 0.76, armMat, 0.58, 1.98);
 
       const headGroup = new THREE.Group(); headGroup.position.set(0, 2.66, 0);
       const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 16), new THREE.MeshStandardMaterial({ color: isZombie ? 0x1a2e05 : 0x111827, roughness: 0.9 }));
       hairBack.position.set(0, 0.04, -0.14); hairBack.castShadow = true;
       headGroup.add(hairBack);
 
-      // Face plane cleanly in front (no green sphere blocking it)
       const facePlane = new THREE.Mesh(
         new THREE.PlaneGeometry(0.92, 0.92),
         new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false })
       );
-      facePlane.position.set(0, 0.02, 0.36);
-      facePlane.renderOrder = 3;
+      facePlane.position.set(0, 0.02, 0.36); facePlane.renderOrder = 3;
       headGroup.add(facePlane);
 
-      // Player back-of-head photo medallion so it's visible from behind camera too
       let backPhotoPlane = null;
       if (!isZombie) {
         backPhotoPlane = new THREE.Mesh(
           new THREE.PlaneGeometry(0.66, 0.66),
           new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false })
         );
-        backPhotoPlane.position.set(0, 0.05, -0.60);
-        backPhotoPlane.renderOrder = 4;
+        backPhotoPlane.position.set(0, 0.05, -0.60); backPhotoPlane.renderOrder = 4;
         headGroup.add(backPhotoPlane);
       }
 
       const smokePuffs = [];
       if (isZombie) {
-        // Cigarette in mouth + smoke puffs
         const cig = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.34, 8), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
         cig.rotation.x = Math.PI / 2; cig.position.set(0.06, -0.16, 0.54);
         const ember = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
         ember.position.set(0.06, -0.16, 0.72);
         headGroup.add(cig, ember);
-
         for (let i = 0; i < 4; i++) {
           const p = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.5 }));
-          p.position.set(0.06, -0.05, 0.76);
-          headGroup.add(p); smokePuffs.push(p);
+          p.position.set(0.06, -0.05, 0.76); headGroup.add(p); smokePuffs.push(p);
         }
       }
       root.add(headGroup);
@@ -513,18 +583,11 @@
 
     function applyPlayerVisuals() {
       const faceTex = loadTex(state.playerFaceUrl);
-      player.facePlane.material.map = faceTex;
-      player.facePlane.material.opacity = faceTex ? 1 : 0;
-      player.facePlane.material.needsUpdate = true;
-
+      player.facePlane.material.map = faceTex; player.facePlane.material.opacity = faceTex ? 1 : 0; player.facePlane.material.needsUpdate = true;
       if (player.backPhotoPlane) {
-        player.backPhotoPlane.material.map = faceTex;
-        player.backPhotoPlane.material.opacity = faceTex ? 1 : 0;
-        player.backPhotoPlane.material.needsUpdate = true;
+        player.backPhotoPlane.material.map = faceTex; player.backPhotoPlane.material.opacity = faceTex ? 1 : 0; player.backPhotoPlane.material.needsUpdate = true;
       }
-
-      player.namePlane.material.map = makeNameTexture(state.playerName, "#0284c7");
-      player.namePlane.material.needsUpdate = true;
+      player.namePlane.material.map = makeNameTexture(state.playerName, "#0284c7"); player.namePlane.material.needsUpdate = true;
       player.namePlane.visible = state.namesEnabled;
     }
     applyPlayerVisuals();
@@ -534,8 +597,7 @@
       const og = out.getContext("2d");
       og.beginPath(); og.ellipse(100, 100, 86, 96, 0, 0, Math.PI * 2); og.clip();
       og.drawImage(cropCanvas, 20, 20, 200, 200, 0, 0, 200, 200);
-      state.playerFaceUrl = out.toDataURL("image/png", 0.85);
-      saveState(); applyPlayerVisuals();
+      state.playerFaceUrl = out.toDataURL("image/png", 0.85); saveState(); applyPlayerVisuals();
     };
     document.getElementById("clearPlayerPhoto").onclick = () => {
       state.playerFaceUrl = ""; rawImg = null; drawCropEditor(); saveState(); applyPlayerVisuals();
@@ -576,8 +638,7 @@
             img.onload = () => {
               zCropSlot = i; zRawImg = img; zZoom = 1.1; zPanX = 0; zPanY = 0;
               document.getElementById("zCropIdxTxt").textContent = i + 1;
-              document.getElementById("zombieCropBox").style.display = "block";
-              drawZCrop();
+              document.getElementById("zombieCropBox").style.display = "block"; drawZCrop();
             };
             img.src = r.result;
           };
@@ -619,9 +680,9 @@
     };
 
     // Gameplay
-    const waves = [], bullets = [];
-    let playerX = 0, moveDir = 0, keys = {}, score = 0, ammo = 12, elapsed = 0, clockT = 0, spawnT = 0;
-    let bikeActive = false, bikeTimer = 0, bikeTriggered = false;
+    const waves = [], bullets = [], ammoCoins = [];
+    let playerX = 0, moveDir = 0, keys = {}, score = 0, ammo = 12, elapsed = 0, clockT = 0, spawnT = 0, waveCount = 0;
+    let bikeActive = false, bikeTimer = 0, lastBikeCycle = 0;
     const scoreEl = document.getElementById("score"), timeEl = document.getElementById("timeTxt"), weatherEl = document.getElementById("weatherTxt"), bikeEl = document.getElementById("bikeTxt"), ammoEl = document.getElementById("ammoTxt");
 
     function updateSunAndWeather(t) {
@@ -632,16 +693,18 @@
       dirLight.position.copy(sunMesh.position);
 
       const dayFactor = Math.max(0, Math.sin(angle));
-      const daylightSky = new THREE.Color(0x93c5fd);
+      const blueSky = new THREE.Color(0x38bdf8);
       const sunsetCol = new THREE.Color(0xfdba74);
       const nightCol = new THREE.Color(0x090d16);
       let label = "Morning";
-      if (phase < 0.25) { skyColor.copy(daylightSky); label = "Morning"; }
-      else if (phase < 0.5) { skyColor.copy(daylightSky).lerp(sunsetCol, (phase - 0.25) * 4); label = "Sunset"; }
-      else if (phase < 0.78) { skyColor.copy(sunsetCol).lerp(nightCol, Math.min(1, (phase - 0.5) * 3.5)); label = "Night"; }
-      else { skyColor.copy(nightCol).lerp(daylightSky, (phase - 0.78) / 0.22); label = "Dawn"; }
+      if (phase < 0.35) { skyColor.copy(blueSky); label = "Morning"; }
+      else if (phase < 0.55) { skyColor.copy(blueSky).lerp(sunsetCol, (phase - 0.35) * 5); label = "Sunset"; }
+      else if (phase < 0.8) { skyColor.copy(sunsetCol).lerp(nightCol, Math.min(1, (phase - 0.55) * 4)); label = "Night"; }
+      else { skyColor.copy(nightCol).lerp(blueSky, (phase - 0.8) / 0.2); label = "Dawn"; }
 
-      scene.background.copy(skyColor); scene.fog.color.copy(skyColor);
+      scene.background.copy(skyColor);
+      skyDomeMat.color.copy(skyColor);
+      scene.fog.color.copy(skyColor);
       ambientLight.intensity = 0.35 + dayFactor * 0.65;
       dirLight.color.setHex(0xfffbeb);
       dirLight.intensity = 0.25 + dayFactor * 1.75;
@@ -682,25 +745,50 @@
       }));
     }
 
+    // Spawn serial line of ammo coins every 3 waves
+    function spawnAmmoCoinLine(lane) {
+      const count = 5;
+      for (let k = 0; k < count; k++) {
+        const coin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.45, 0.45, 0.16, 16),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, metalness: 0.6, roughness: 0.25 })
+        );
+        coin.rotation.z = Math.PI / 2;
+        const zPos = -52 - k * 2.6;
+        coin.position.set(LANE_X[lane], 1.25, zPos);
+        coin.castShadow = true;
+        scene.add(coin);
+        ammoCoins.push({ mesh: coin, lane, value: 2 });
+      }
+    }
+
     function spawnWave() {
+      waveCount++;
       const count = 3 + Math.floor(Math.random() * 2);
       const lanes = [0, 1, 2, 3].sort(() => Math.random() - 0.5).slice(0, count);
       const zPos = -66;
       const zombies = lanes.map(lane => {
-        const rig = createHumanRig(0x4d7c0f, true, "ZOMBIE");
+        const pantColor = ZOMBIE_PANT_COLORS[Math.floor(Math.random() * ZOMBIE_PANT_COLORS.length)];
+        const rig = createHumanRig(0x4d7c0f, true, "ZOMBIE", pantColor);
         rig.root.position.set(LANE_X[lane], 0, zPos); scene.add(rig.root);
         return { rig, lane, hp: 2, seed: Math.floor(Math.random() * 999), phase: Math.random() * 6 };
       });
       waves.push({ z: zPos, zombies, passed: false });
       refreshZombies();
+
+      if (waveCount % 3 === 0) {
+        const freeLane = [0, 1, 2, 3].find(l => !lanes.includes(l)) ?? Math.floor(Math.random() * 4);
+        spawnAmmoCoinLine(freeLane);
+      }
     }
 
     function resetGame() {
       waves.forEach(w => w.zombies.forEach(z => scene.remove(z.rig.root))); waves.length = 0;
       bullets.forEach(b => scene.remove(b)); bullets.length = 0;
-      score = 0; ammo = 12; elapsed = 0; playerX = 0; spawnT = 0;
+      ammoCoins.forEach(c => scene.remove(c.mesh)); ammoCoins.length = 0;
+      score = 0; ammo = 12; elapsed = 0; playerX = 0; spawnT = 0; waveCount = 0;
       lastQuoteTrigger = -10; quoteIndex = 0; sideQuoteEl.classList.remove("show");
-      bikeActive = false; bikeTimer = 0; bikeTriggered = false;
+      bikeActive = false; bikeTimer = 0; lastBikeCycle = 0;
       bikeGroup.visible = false; player.root.position.y = 0;
       scoreEl.textContent = 0; timeEl.textContent = 0; bikeEl.textContent = "OFF"; ammoEl.textContent = 12;
       gameOver = false; setPaused(false);
@@ -721,8 +809,9 @@
         updateSunAndWeather(elapsed);
         updateSideQuotes(elapsed);
 
-        if (elapsed >= BIKE_START_TIME && !bikeTriggered) {
-          bikeTriggered = true; bikeActive = true; bikeTimer = BIKE_DURATION; bikeGroup.visible = true;
+        const cycle = Math.floor(elapsed / BIKE_INTERVAL);
+        if (cycle >= 1 && cycle > lastBikeCycle && !bikeActive) {
+          lastBikeCycle = cycle; bikeActive = true; bikeTimer = BIKE_DURATION; bikeGroup.visible = true;
         }
         if (bikeActive) {
           bikeTimer -= dt; bikeEl.textContent = `${Math.max(0, Math.ceil(bikeTimer))}s`;
@@ -750,6 +839,19 @@
         streetProps.forEach(p => { p.position.z += FIXED_SPEED * dt; if (p.position.z > 14) p.position.z -= 96; });
 
         spawnT += dt; if (spawnT > 1.85) { spawnT = 0; spawnWave(); }
+
+        // Ammo coin lines
+        for (let i = ammoCoins.length - 1; i >= 0; i--) {
+          const c = ammoCoins[i];
+          c.mesh.position.z += FIXED_SPEED * dt;
+          c.mesh.rotation.y += 3.2 * dt;
+          if (Math.abs(c.mesh.position.z) < 1.15 && Math.abs(playerX - LANE_X[c.lane]) < 1.05) {
+            ammo += c.value; ammoEl.textContent = ammo;
+            scene.remove(c.mesh); ammoCoins.splice(i, 1);
+          } else if (c.mesh.position.z > 9) {
+            scene.remove(c.mesh); ammoCoins.splice(i, 1);
+          }
+        }
 
         for (let i = bullets.length - 1; i >= 0; i--) {
           const b = bullets[i]; b.position.z -= 36 * dt; let hit = false;
