@@ -40,9 +40,9 @@ jobs:
 
       - name: Install Capacitor & Add Android
         run: |
-          npm install
-          npx cap add android
-          npx cap copy android
+          npm ci || npm install
+          npx --no-install cap add android
+          npx --no-install cap copy android
 
       - name: Build Debug APK
         working-directory: android
