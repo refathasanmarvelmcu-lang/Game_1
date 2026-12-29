@@ -1,175 +1,774 @@
-    // ===== UPGRADE START =====
-    const tex = (w, h, draw) => {
-      const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"));
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
-    };
-    const noise = (g, w, h, n) => {
-      for (let i = 0; i < n; i++) {
-        g.fillStyle = Math.random() > 0.5 ? "rgba(255,255,255,.09)" : "rgba(0,0,0,.14)";
-        g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Zombie Rush 3D — Realistic Street Edition</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #090d16; color: #f8fafc; font-family: system-ui, sans-serif; overflow: hidden; }
+    .hud { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; gap: 6px; align-items: center; justify-content: space-between; z-index: 10; pointer-events: none; flex-wrap: wrap; }
+    .hud > * { pointer-events: auto; }
+    .pill { background: rgba(15,23,42,0.85); border: 1px solid #334155; padding: 6px 11px; border-radius: 999px; font-weight: 700; font-size: 12px; }
+    button { background: #22c55e; color: #052e16; border: none; padding: 7px 11px; border-radius: 999px; font-weight: 700; cursor: pointer; font-size: 12px; }
+    button.secondary { background: #334155; color: #f8fafc; }
+    button.warn { background: #f59e0b; color: #1c1917; }
+    .banner { position: fixed; top: 24%; left: 50%; transform: translate(-50%, -50%); background: rgba(15,23,42,0.92); border: 2px solid #facc15; color: #fef08a; padding: 12px 22px; border-radius: 14px; font-size: 22px; font-weight: 800; z-index: 18; opacity: 0; pointer-events: none; transition: opacity 0.35s ease; text-align: center; }
+    .banner.show { opacity: 1; }
+    .controls { position: fixed; bottom: 16px; left: 0; right: 0; display: flex; justify-content: center; gap: 16px; z-index: 10; }
+    .ctl { width: 64px; height: 64px; border-radius: 50%; background: rgba(30,41,59,0.88); border: 2px solid #38bdf8; color: #fff; font-size: 22px; font-weight: 700; touch-action: none; }
+    .ctl.shoot { border-color: #f97316; background: rgba(124,45,18,0.88); font-size: 13px; }
+    .overlay { display: none; position: fixed; inset: 0; background: rgba(2,6,23,0.85); place-items: center; z-index: 15; text-align: center; padding: 16px; }
+    .overlay.show { display: grid; }
+    .go-quote { font-size: 32px; font-weight: 900; color: #facc15; margin: 0 0 10px; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.84); place-items: center; z-index: 25; padding: 12px; }
+    .modal.open { display: grid; }
+    .panel { background: #0f172a; border: 1px solid #475569; border-radius: 14px; padding: 14px; width: 100%; max-width: 540px; max-height: 90vh; overflow: auto; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .tab.active { outline: 2px solid #38bdf8; }
+    .grid-heads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .head-card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 6px; text-align: center; }
+    .head-card img { width: 64px; height: 64px; object-fit: cover; border-radius: 50%; background: #0f172a; display: block; margin: 0 auto 4px; border: 2px solid #84cc16; }
+    .head-card input[type="text"] { width: 100%; font-size: 11px; padding: 4px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; margin-top: 4px; }
+    .head-card input[type="file"] { width: 100%; font-size: 10px; }
+    .editor-wrap { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+    canvas.crop-canvas { background: #1e293b; border-radius: 10px; border: 1px solid #64748b; max-width: 100%; touch-action: none; }
+    .row { display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+    label.inline { font-size: 12px; display: flex; gap: 6px; align-items: center; color: #cbd5e1; }
+    input[type="text"].full { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #fff; }
+  </style>
+</head>
+<body>
+  <div id="introBanner" class="banner">আর পাতা খাবোনা</div>
+
+  <div class="hud">
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <div class="pill">Score: <span id="score">0</span></div>
+      <div class="pill">Time: <span id="timeTxt">0</span>s</div>
+      <div class="pill">Weather: <span id="weatherTxt">Morning</span></div>
+      <div class="pill">Bike: <span id="bikeTxt">OFF</span></div>
+      <div class="pill">Ammo: <span id="ammoTxt">12</span></div>
+    </div>
+    <div style="display:flex; gap:6px;">
+      <button id="pauseBtn" class="warn">Pause</button>
+      <button id="openOpts" class="secondary">Options</button>
+      <button id="restartBtn">Restart</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="ctl" id="btnLeft">◀</button>
+    <button class="ctl shoot" id="btnShoot">FIRE</button>
+    <button class="ctl" id="btnRight">▶</button>
+  </div>
+
+  <div id="pauseOverlay" class="overlay">
+    <div>
+      <h2 style="margin:0 0 12px;">Game Paused</h2>
+      <button id="resumeBtn">Resume</button>
+    </div>
+  </div>
+
+  <div id="gameOverOverlay" class="overlay">
+    <div>
+      <div class="go-quote">পাতা খাইতাই নি</div>
+      <h2 style="margin:0 0 8px;">Game Over!</h2>
+      <p id="finalScoreTxt" style="margin:0 0 14px; color:#cbd5e1;"></p>
+      <button id="overlayRestart">আবার খেলুন</button>
+    </div>
+  </div>
+
+  <div id="optionsModal" class="modal">
+    <div class="panel">
+      <div class="tabs">
+        <button class="tab active" data-tab="playerTab">My Character</button>
+        <button class="tab secondary" data-tab="zombiesTab">Zombie Heads</button>
+        <button class="tab secondary" data-tab="miscTab">Names & Smoke</button>
+      </div>
+
+      <!-- Main Character (kept as before: Crop + Rotate) -->
+      <div id="playerTab">
+        <label class="inline" style="margin-bottom:6px;">আপনার পিঠের নাম:</label>
+        <input type="text" id="playerNameInput" class="full" maxlength="14" placeholder="যেমন: REFAT" />
+        <div class="row">
+          <input type="file" id="playerPhotoInput" accept="image/*" />
+          <button id="clearPlayerPhoto" class="secondary">Clear</button>
+        </div>
+        <div class="editor-wrap" style="margin-top:8px;">
+          <canvas id="cropCanvas" class="crop-canvas" width="240" height="240"></canvas>
+          <div class="row" style="width:100%;">
+            <button id="rotLeftBtn" class="secondary">↺ Rotate -15°</button>
+            <button id="rotRightBtn" class="secondary">↻ Rotate +15°</button>
+            <button id="applyCropBtn">Set Face In Frame</button>
+          </div>
+          <div class="row" style="width:100%;">
+            <label class="inline">Crop Zoom <input type="range" id="cropZoom" min="0.6" max="2.5" step="0.05" value="1" /></label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Zombie Heads with Round Cropper -->
+      <div id="zombiesTab" style="display:none;">
+        <div class="row" style="margin-top:0; margin-bottom:8px;">
+          <span style="font-size:12px; color:#94a3b8;">Slots: <strong id="slotCountTxt">12</strong></span>
+          <button id="addSlotBtn" class="secondary">+ Add Slot</button>
+        </div>
+        <div id="zombieCropBox" style="display:none; background:#020617; border:1px solid #475569; border-radius:12px; padding:10px; margin-bottom:10px; text-align:center;">
+          <div style="font-size:12px; margin-bottom:6px;">Zombie #<span id="zCropIdxTxt">1</span> Round Crop (ড্র্যাগ করে মিলাও)</div>
+          <canvas id="zCropCanvas" class="crop-canvas" width="220" height="220"></canvas>
+          <div class="row" style="justify-content:center;">
+            <label class="inline">Zoom <input type="range" id="zCropZoom" min="0.7" max="2.8" step="0.05" value="1.1" /></label>
+            <button id="saveZCropBtn">Save Round Face</button>
+            <button id="cancelZCropBtn" class="secondary">Cancel</button>
+          </div>
+        </div>
+        <div id="zombieSlotsGrid" class="grid-heads"></div>
+      </div>
+
+      <div id="miscTab" style="display:none;">
+        <label class="inline"><input type="checkbox" id="smokeToggle" checked /> Zombie Cigarette Smoke</label>
+        <label class="inline" style="margin-top:8px;"><input type="checkbox" id="nameToggle" checked /> Show Body Names</label>
+      </div>
+
+      <div class="row" style="margin-top:14px; border-top:1px solid #334155; padding-top:10px;">
+        <span style="font-size:11px; color:#94a3b8;">Auto-saved</span>
+        <button id="closeOptionsBtn">Save & Play</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
+
+    const STORAGE_KEY = "zombie_rush_realistic_v3";
+    const DEFAULT_NAMES = ["DOPE", "HAZE", "PUFF", "SMOKE", "TOXIC", "VAPOR", "KUSH", "ASH", "BLAZE", "DRIFT", "WEEDZ", "Z-99"];
+    const FIXED_SPEED = 14.5;
+    const BIKE_START_TIME = 40;
+    const BIKE_DURATION = 40;
+    const DAY_CYCLE_SECONDS = 90;
+
+    const state = Object.assign({
+      playerName: "REFAT",
+      playerFaceUrl: "",
+      slotCount: 12,
+      zombieHeads: Array(12).fill(""),
+      zombieNames: [...DEFAULT_NAMES],
+      smokeEnabled: true,
+      namesEnabled: true,
+      bestScore: 0
+    }, JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"));
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    function showIntroBanner() {
+      const b = document.getElementById("introBanner");
+      b.classList.add("show");
+      setTimeout(() => b.classList.remove("show"), 3200);
+    }
+    showIntroBanner();
+
+    // HD Procedural Textures
+    function makeRoadTexture() {
+      const c = document.createElement("canvas"); c.width = 512; c.height = 512;
+      const g = c.getContext("2d");
+      g.fillStyle = "#1f2937"; g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 14000; i++) {
+        const v = 25 + Math.floor(Math.random() * 32);
+        g.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+        g.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
       }
-    };
-    const mat = o => new THREE.MeshStandardMaterial(o);
-    const mesh = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); return o; };
-    const shade = o => o.traverse(c => { if (c.isMesh && c.material.isMeshStandardMaterial) c.castShadow = c.receiveShadow = true; });
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 18);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
 
-    // Sun light + shadow
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    dirLight.castShadow = true; dirLight.shadow.mapSize.set(2048, 2048); dirLight.shadow.bias = -0.0005;
-    Object.assign(dirLight.shadow.camera, { left: -30, right: 30, top: 40, bottom: -40, far: 120 });
-    dirLight.target.position.set(0, 0, -20); scene.add(dirLight.target);
-    scene.add(new THREE.HemisphereLight(0xbfe3ff, 0x6b5a45, 0.5));
-    sunMesh.material.fog = false; sunMesh.material.toneMapped = false;
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ fog: false, depthWrite: false, blending: THREE.AdditiveBlending, map: tex(128, 128, g => {
-      const r = g.createRadialGradient(64, 64, 8, 64, 64, 64);
-      r.addColorStop(0, "rgba(255,240,180,.9)"); r.addColorStop(1, "rgba(255,200,80,0)");
-      g.fillStyle = r; g.fillRect(0, 0, 128, 128);
-    }) }));
-    glow.scale.setScalar(26); sunMesh.add(glow);
-    const oldSun = updateSunAndWeather;
-    updateSunAndWeather = t => {
-      oldSun(t);
-      dirLight.position.set(14, Math.max(10, sunMesh.position.y), 4);
-      dirLight.intensity *= 1.6; ambientLight.intensity *= 0.7;
-    };
-
-    // Road + footpath texture
-    const asphalt = tex(256, 256, g => { g.fillStyle = "#3b3f46"; g.fillRect(0, 0, 256, 256); noise(g, 256, 256, 5000); });
-    asphalt.wrapS = asphalt.wrapT = THREE.RepeatWrapping; asphalt.repeat.set(3, 30);
-    road.material = mat({ map: asphalt, roughness: 0.95 }); road.receiveShadow = true;
-    const ground = mesh(new THREE.PlaneGeometry(60, 140), mat({ color: 0x8a7d6a }), 0, -0.03, -45);
-    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-    (function scroll() {
-      requestAnimationFrame(scroll);
-      if (!paused && !gameOver) asphalt.offset.y = (asphalt.offset.y + FIXED_SPEED * 0.016 * 30 / 140) % 1;
-    })();
-
-    // Square realistic building
-    const facades = ["#c9b18c", "#a8543c", "#d8d2c4", "#7f9a9a"].map(col => tex(512, 512, g => {
-      g.fillStyle = col; g.fillRect(0, 0, 512, 512); noise(g, 512, 512, 9000);
-      for (let y = 40; y < 480; y += 150) {
-        g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, y + 115, 512, 12);
-        for (let x = 45; x < 480; x += 160) {
-          g.fillStyle = "#eee6d6"; g.fillRect(x - 6, y - 6, 102, 107);
-          g.fillStyle = "#26445c"; g.fillRect(x, y, 90, 95);
-          g.fillStyle = "rgba(255,255,255,.25)"; g.fillRect(x + 8, y + 8, 25, 80);
-          g.fillStyle = "#222"; g.fillRect(x + 43, y, 4, 95);
+    function makeBuildingTexture(baseHex, isShop) {
+      const c = document.createElement("canvas"); c.width = 512; c.height = 512;
+      const g = c.getContext("2d");
+      g.fillStyle = baseHex; g.fillRect(0, 0, 512, 512);
+      // Concrete panels
+      g.strokeStyle = "rgba(15,23,42,0.45)"; g.lineWidth = 4;
+      for (let y = 0; y < 512; y += 128) g.strokeRect(0, y, 512, 128);
+      // Windows
+      const startRow = isShop ? 2 : 0;
+      for (let r = startRow; r < 4; r++) {
+        for (let col = 0; col < 4; col++) {
+          const x = 34 + col * 118, y = 26 + r * 124;
+          g.fillStyle = "#0f172a"; g.fillRect(x, y, 76, 68);
+          g.fillStyle = Math.random() > 0.65 ? "rgba(254,240,138,0.55)" : "rgba(148,163,184,0.22)";
+          g.fillRect(x + 4, y + 4, 68, 60);
         }
       }
-    }));
-    streetProps.forEach((p, i) => {
-      const body = p.children[0];
-      if (body.geometry.type === "BoxGeometry") {
-        const shop = p.children.length > 1, h = shop ? 4.6 : 5 + Math.random() * 2;
-        body.geometry = new THREE.BoxGeometry(4.8, h, 4.8); body.position.y = h / 2;
-        body.material = mat({ map: facades[i % 4], roughness: 0.9 });
-        if (shop) p.children[1].position.z = 2.43;
-        p.add(mesh(new THREE.BoxGeometry(5.1, 0.3, 5.1), mat({ color: 0x5b5148 }), 0, h + 0.15, 0));
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    function makeNameTexture(text, bg = "#0f172a", fg = "#ffffff") {
+      const c = document.createElement("canvas"); c.width = 256; c.height = 64;
+      const g = c.getContext("2d");
+      g.fillStyle = bg; g.fillRect(0, 0, 256, 64);
+      g.fillStyle = fg; g.font = "bold 28px sans-serif";
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText((text || "ZOMBIE").slice(0, 12), 128, 34);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    // Player Crop + Rotate (kept as before)
+    const cropCanvas = document.getElementById("cropCanvas");
+    const cropCtx = cropCanvas.getContext("2d");
+    let rawImg = null, cropZoom = 1, cropAngle = 0, cropPanX = 0, cropPanY = 0, dragging = false, lastX = 0, lastY = 0;
+
+    function drawCropEditor() {
+      cropCtx.clearRect(0, 0, 240, 240);
+      if (rawImg) {
+        cropCtx.save();
+        cropCtx.translate(120 + cropPanX, 120 + cropPanY);
+        cropCtx.rotate((cropAngle * Math.PI) / 180);
+        cropCtx.scale(cropZoom, cropZoom);
+        const s = Math.min(220 / rawImg.width, 220 / rawImg.height);
+        cropCtx.drawImage(rawImg, (-rawImg.width * s) / 2, (-rawImg.height * s) / 2, rawImg.width * s, rawImg.height * s);
+        cropCtx.restore();
       }
-      shade(p);
+      cropCtx.save();
+      cropCtx.strokeStyle = "#facc15"; cropCtx.lineWidth = 3;
+      cropCtx.beginPath(); cropCtx.ellipse(120, 126, 64, 74, 0, 0, Math.PI * 2); cropCtx.stroke();
+      cropCtx.restore();
+    }
+
+    document.getElementById("playerPhotoInput").onchange = e => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        const img = new Image();
+        img.onload = () => { rawImg = img; cropZoom = 1; cropAngle = 0; cropPanX = 0; cropPanY = 0; drawCropEditor(); };
+        img.src = r.result;
+      };
+      r.readAsDataURL(f);
+    };
+    document.getElementById("cropZoom").oninput = e => { cropZoom = Number(e.target.value); drawCropEditor(); };
+    document.getElementById("rotLeftBtn").onclick = () => { cropAngle -= 15; drawCropEditor(); };
+    document.getElementById("rotRightBtn").onclick = () => { cropAngle += 15; drawCropEditor(); };
+    cropCanvas.onpointerdown = e => { dragging = true; lastX = e.clientX; lastY = e.clientY; };
+    window.onpointerup = () => { dragging = false; zDragging = false; };
+    cropCanvas.onpointermove = e => {
+      if (!dragging) return;
+      cropPanX += e.clientX - lastX; cropPanY += e.clientY - lastY;
+      lastX = e.clientX; lastY = e.clientY; drawCropEditor();
+    };
+
+    // Zombie Round Face Cropper
+    const zCropCanvas = document.getElementById("zCropCanvas");
+    const zCropCtx = zCropCanvas.getContext("2d");
+    let zRawImg = null, zCropSlot = 0, zZoom = 1.1, zPanX = 0, zPanY = 0, zDragging = false, zLastX = 0, zLastY = 0;
+
+    function drawZCrop() {
+      zCropCtx.clearRect(0, 0, 220, 220);
+      if (zRawImg) {
+        zCropCtx.save();
+        zCropCtx.translate(110 + zPanX, 110 + zPanY);
+        zCropCtx.scale(zZoom, zZoom);
+        const s = Math.max(200 / zRawImg.width, 200 / zRawImg.height);
+        zCropCtx.drawImage(zRawImg, (-zRawImg.width * s) / 2, (-zRawImg.height * s) / 2, zRawImg.width * s, zRawImg.height * s);
+        zCropCtx.restore();
+      }
+      // Darken outside circle, keep round hole clear
+      zCropCtx.save();
+      zCropCtx.fillStyle = "rgba(2,6,23,0.65)";
+      zCropCtx.beginPath();
+      zCropCtx.rect(0, 0, 220, 220);
+      zCropCtx.arc(110, 110, 74, 0, Math.PI * 2, true);
+      zCropCtx.fill();
+      zCropCtx.strokeStyle = "#84cc16"; zCropCtx.lineWidth = 3;
+      zCropCtx.beginPath(); zCropCtx.arc(110, 110, 74, 0, Math.PI * 2); zCropCtx.stroke();
+      zCropCtx.restore();
+    }
+
+    zCropCanvas.onpointerdown = e => { zDragging = true; zLastX = e.clientX; zLastY = e.clientY; };
+    zCropCanvas.onpointermove = e => {
+      if (!zDragging) return;
+      zPanX += e.clientX - zLastX; zPanY += e.clientY - zLastY;
+      zLastX = e.clientX; zLastY = e.clientY; drawZCrop();
+    };
+    document.getElementById("zCropZoom").oninput = e => { zZoom = Number(e.target.value); drawZCrop(); };
+    document.getElementById("cancelZCropBtn").onclick = () => { document.getElementById("zombieCropBox").style.display = "none"; };
+    document.getElementById("saveZCropBtn").onclick = () => {
+      const out = document.createElement("canvas"); out.width = 160; out.height = 160;
+      const og = out.getContext("2d");
+      og.beginPath(); og.arc(80, 80, 76, 0, Math.PI * 2); og.clip();
+      og.drawImage(zCropCanvas, 36, 36, 148, 148, 0, 0, 160, 160);
+      state.zombieHeads[zCropSlot] = out.toDataURL("image/png", 0.85);
+      saveState(); renderZombieSlots(); refreshZombies();
+      document.getElementById("zombieCropBox").style.display = "none";
+    };
+
+    // Three.js Scene + Real Sun Shadows
+    const scene = new THREE.Scene();
+    const skyColor = new THREE.Color(0x7dd3fc);
+    scene.background = skyColor.clone();
+    scene.fog = new THREE.Fog(0x7dd3fc, 24, 92);
+
+    const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 180);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+    const dirLight = new THREE.DirectionalLight(0xfff3c4, 1.8);
+    dirLight.position.set(18, 28, -18);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 110;
+    const d = 36;
+    dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(4.4, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+    scene.add(sunMesh);
+    const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 16), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+    scene.add(moonMesh);
+
+    const LANE_X = [-4.5, -1.5, 1.5, 4.5];
+    const road = new THREE.Mesh(
+      new THREE.PlaneGeometry(13.5, 150),
+      new THREE.MeshStandardMaterial({ map: makeRoadTexture(), roughness: 0.85, metalness: 0.05 })
+    );
+    road.rotation.x = -Math.PI / 2; road.position.z = -48; road.receiveShadow = true;
+    scene.add(road);
+
+    const stripes = [];
+    for (let i = 0; i < 3; i++) {
+      for (let z = 8; z > -80; z -= 8) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 4), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+        m.rotation.x = -Math.PI / 2; m.position.set(-3 + i * 3, 0.03, z);
+        scene.add(m); stripes.push(m);
+      }
+    }
+
+    // Square Realistic Buildings + মুদি দোকান + Trees
+    const streetProps = [];
+    const PALETTE = ["#64748b", "#57534e", "#475569", "#6b7280"];
+    function makeShopSignTexture(title, color) {
+      const c = document.createElement("canvas"); c.width = 256; c.height = 64;
+      const g = c.getContext("2d");
+      g.fillStyle = color; g.fillRect(0, 0, 256, 64);
+      g.fillStyle = "#fff"; g.font = "bold 26px sans-serif";
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(title, 128, 34);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    function createTree() {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 1.7, 8), new THREE.MeshStandardMaterial({ color: 0x6b3e26, roughness: 0.95 }));
+      trunk.position.y = 0.85; trunk.castShadow = true;
+      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 1), new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85 }));
+      crown.position.y = 3.1; crown.castShadow = true;
+      g.add(trunk, crown);
+      return g;
+    }
+
+    function createSquareBuilding(isShop) {
+      const g = new THREE.Group();
+      const size = isShop ? 6.6 : 6.8 + Math.random() * 1.4;
+      const h = isShop ? 5.6 : size; // near-square block proportion
+      const tex = makeBuildingTexture(PALETTE[Math.floor(Math.random() * PALETTE.length)], isShop);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(size, h, size), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78 }));
+      body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true;
+      const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(size + 0.35, 0.45, size + 0.35), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+      roofTrim.position.y = h + 0.2; roofTrim.castShadow = true;
+      g.add(body, roofTrim);
+      if (isShop) {
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.05), new THREE.MeshBasicMaterial({ map: makeShopSignTexture("মুদি দোকান", "#ea580c"), side: THREE.DoubleSide }));
+        sign.position.set(0, 3.3, size / 2 + 0.06);
+        g.add(sign);
+      }
+      return g;
+    }
+
+    for (let z = 6; z > -84; z -= 12) {
+      [-1, 1].forEach(side => {
+        const xBase = side * 10.6;
+        const prop = (Math.abs(z) % 24 === 0) ? createSquareBuilding(true) : (Math.random() > 0.45 ? createSquareBuilding(false) : createTree());
+        prop.position.set(xBase + (Math.random() - 0.5) * 0.8, 0, z);
+        scene.add(prop); streetProps.push(prop);
+      });
+    }
+
+    // Human-like Character Rig (Zombies have pre-built head + round face cutout + cigarette & smoke)
+    function createHumanRig(bodyColor, isZombie, nameText) {
+      const root = new THREE.Group();
+      const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.34, 0.44), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 }));
+      pelvis.position.y = 1.02; pelvis.castShadow = true;
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.5), new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.72 }));
+      torso.position.y = 1.58; torso.castShadow = true;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.22, 10), new THREE.MeshStandardMaterial({ color: isZombie ? 0x65a30d : 0xf1c27d }));
+      neck.position.y = 2.12;
+      root.add(pelvis, torso, neck);
+
+      const namePlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.15, 0.28),
+        new THREE.MeshBasicMaterial({ map: makeNameTexture(nameText, isZombie ? "#3f6212" : "#0284c7"), side: THREE.DoubleSide })
+      );
+      namePlane.position.set(0, 1.66, 0.28);
+      root.add(namePlane);
+
+      function makeLimb(w, h, color, x, y) {
+        const pivot = new THREE.Group(); pivot.position.set(x, y, 0);
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+        mesh.position.y = -h / 2; mesh.castShadow = true;
+        pivot.add(mesh); root.add(pivot);
+        return pivot;
+      }
+      const leftLeg = makeLimb(0.28, 0.92, 0x0f172a, -0.22, 0.96);
+      const rightLeg = makeLimb(0.28, 0.92, 0x0f172a, 0.22, 0.96);
+      const leftArm = makeLimb(0.22, 0.76, bodyColor, -0.58, 1.98);
+      const rightArm = makeLimb(0.22, 0.76, bodyColor, 0.58, 1.98);
+
+      const headGroup = new THREE.Group(); headGroup.position.set(0, 2.66, 0);
+      const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.47, 16, 16), new THREE.MeshStandardMaterial({ color: isZombie ? 0x1a2e05 : 0x111827, roughness: 0.9 }));
+      hairBack.position.set(0, 0.04, -0.04); hairBack.castShadow = true;
+
+      const facePlane = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }));
+      facePlane.position.set(0, 0, 0.36);
+      headGroup.add(hairBack, facePlane);
+
+      const smokePuffs = [];
+      if (isZombie) {
+        // Pre-built head shell with round cutout ring
+        const headShell = new THREE.Mesh(new THREE.SphereGeometry(0.44, 16, 16), new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.85 }));
+        headShell.position.set(0, 0, 0.02); headShell.castShadow = true;
+        const cutoutRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 24), new THREE.MeshBasicMaterial({ color: 0x1a2e05, side: THREE.DoubleSide }));
+        cutoutRing.position.set(0, -0.03, 0.44);
+        headGroup.add(headShell, cutoutRing);
+
+        // Cigarette in mouth
+        const cig = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.34, 8), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+        cig.rotation.x = Math.PI / 2; cig.position.set(0.06, -0.14, 0.56);
+        const ember = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+        ember.position.set(0.06, -0.14, 0.74);
+        headGroup.add(cig, ember);
+
+        for (let i = 0; i < 4; i++) {
+          const p = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.5 }));
+          p.position.set(0.06, -0.05, 0.78);
+          headGroup.add(p); smokePuffs.push(p);
+        }
+      }
+      root.add(headGroup);
+      return { root, leftLeg, rightLeg, leftArm, rightArm, headGroup, facePlane, namePlane, smokePuffs };
+    }
+
+    // Bike
+    const bikeGroup = new THREE.Group();
+    const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 1.9), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+    frameMesh.position.y = 0.72; frameMesh.castShadow = true;
+    const wheelGeo = new THREE.TorusGeometry(0.44, 0.13, 8, 16);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827 });
+    const wFront = new THREE.Mesh(wheelGeo, wheelMat); wFront.rotation.y = Math.PI / 2; wFront.position.set(0, 0.44, -0.78);
+    const wBack = new THREE.Mesh(wheelGeo, wheelMat); wBack.rotation.y = Math.PI / 2; wBack.position.set(0, 0.44, 0.78);
+    bikeGroup.add(frameMesh, wFront, wBack); bikeGroup.visible = false;
+    scene.add(bikeGroup);
+
+    const player = createHumanRig(0x38bdf8, false, state.playerName);
+    scene.add(player.root);
+
+    const texLoader = new THREE.TextureLoader();
+    function loadTex(url) { if (!url) return null; const t = texLoader.load(url); t.colorSpace = THREE.SRGBColorSpace; return t; }
+
+    function applyPlayerVisuals() {
+      const faceTex = loadTex(state.playerFaceUrl);
+      player.facePlane.material.map = faceTex; player.facePlane.material.opacity = faceTex ? 1 : 0; player.facePlane.material.needsUpdate = true;
+      player.namePlane.material.map = makeNameTexture(state.playerName, "#0284c7"); player.namePlane.material.needsUpdate = true;
+      player.namePlane.visible = state.namesEnabled;
+    }
+    applyPlayerVisuals();
+
+    document.getElementById("applyCropBtn").onclick = () => {
+      const out = document.createElement("canvas"); out.width = 200; out.height = 200;
+      const og = out.getContext("2d");
+      og.beginPath(); og.ellipse(100, 100, 86, 96, 0, 0, Math.PI * 2); og.clip();
+      og.drawImage(cropCanvas, 20, 20, 200, 200, 0, 0, 200, 200);
+      state.playerFaceUrl = out.toDataURL("image/png", 0.85);
+      saveState(); applyPlayerVisuals();
+    };
+    document.getElementById("clearPlayerPhoto").onclick = () => {
+      state.playerFaceUrl = ""; rawImg = null; drawCropEditor(); saveState(); applyPlayerVisuals();
+    };
+
+    // Options & Zombie Slots
+    const modal = document.getElementById("optionsModal");
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tab").forEach(b => { b.classList.remove("active"); b.classList.add("secondary"); });
+        btn.classList.add("active"); btn.classList.remove("secondary");
+        ["playerTab", "zombiesTab", "miscTab"].forEach(id => document.getElementById(id).style.display = id === btn.dataset.tab ? "block" : "none");
+      };
     });
 
-    // Character: round body, gol mukh, cigarette (shudhu zombie)
-    const cloth = tex(128, 128, g => { g.fillStyle = "#fff"; g.fillRect(0, 0, 128, 128); noise(g, 128, 128, 2500); });
-    const faceGeo = new THREE.RingGeometry(0.001, 1, 48, 10);
-    const fp = faceGeo.attributes.position;
-    for (let i = 0; i < fp.count; i++) {
-      const x = fp.getX(i) * 0.31, y = fp.getY(i) * 0.37;
-      fp.setXYZ(i, x, y, Math.sqrt(0.2025 - x * x - y * y) + 0.012);
-    }
-    function upgradeRig(rig, isZombie) {
-      const skin = mat({ color: isZombie ? 0x8aa66a : 0xe0ac7e, roughness: 0.7 });
-      [rig.leftLeg, rig.rightLeg, rig.leftArm, rig.rightArm].forEach((limb, i) => {
-        const m = limb.children[0], { width: w, height: h } = m.geometry.parameters;
-        m.geometry = new THREE.CapsuleGeometry(w / 2, h - w, 6, 16); m.material.map = cloth;
-        limb.add(i < 2 ? mesh(new THREE.BoxGeometry(0.3, 0.16, 0.46), mat({ color: 0x241a14 }), 0, -h, 0.08)
-                       : mesh(new THREE.SphereGeometry(0.13, 16, 12), skin, 0, -h - 0.04, 0));
-      });
-      const torso = rig.root.children[1];
-      torso.geometry = new THREE.CapsuleGeometry(0.42, 0.14, 8, 24); torso.scale.z = 0.58; torso.material.map = cloth;
-      const [skull, face] = rig.headGroup.children;
-      skull.geometry = new THREE.SphereGeometry(0.45, 32, 24); skull.position.set(0, 0, 0); skull.material = skin;
-      face.geometry = faceGeo; face.position.set(0, 0, 0); face.material.toneMapped = false;
-      const hair = mesh(new THREE.SphereGeometry(0.47, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), mat({ color: 0x17110d, roughness: 1 }));
-      hair.rotation.x = -1.05; rig.headGroup.add(hair);
-      if (isZombie) {
-        const cig = (len, col, z) => {
-          const c = mesh(new THREE.CylinderGeometry(0.032, 0.032, len, 10), new THREE.MeshBasicMaterial({ color: col }), 0, -0.2, z);
-          c.rotation.x = Math.PI / 2; rig.headGroup.add(c);
-        };
-        cig(0.08, 0xd9892b, 0.43); cig(0.17, 0xffffff, 0.555); cig(0.03, 0xff4500, 0.655);
-        const smoke = new THREE.Group(); smoke.position.set(0, 0.06, 0.23); rig.root.add(smoke);
-        rig.smokePuffs.forEach(p => { p.geometry = new THREE.SphereGeometry(0.08, 10, 8); p.material.depthWrite = false; smoke.add(p); });
+    function renderZombieSlots() {
+      const grid = document.getElementById("zombieSlotsGrid");
+      document.getElementById("slotCountTxt").textContent = state.slotCount;
+      grid.innerHTML = "";
+      for (let i = 0; i < state.slotCount; i++) {
+        const url = state.zombieHeads[i] || "";
+        const zName = state.zombieNames[i] || DEFAULT_NAMES[i % DEFAULT_NAMES.length];
+        const card = document.createElement("div"); card.className = "head-card";
+        card.innerHTML = `
+          <div style="font-size:11px;">#${i + 1}</div>
+          ${url ? `<img src="${url}" />` : `<div style="width:64px;height:64px;border-radius:50%;margin:0 auto 4px;display:grid;place-items:center;font-size:10px;color:#64748b;border:2px dashed #475569;">Round</div>`}
+          <input type="file" accept="image/*" data-i="${i}" />
+          <input type="text" maxlength="10" value="${zName}" data-n="${i}" />
+        `;
+        grid.appendChild(card);
       }
-      shade(rig.root);
-    }
-    const oldRefresh = refreshZombies;
-    refreshZombies = () => {
-      oldRefresh();
-      waves.forEach(w => w.zombies.forEach(z => {
-        const m = z.rig.facePlane.material;
-        m.color.set(m.map ? 0xffffff : 0x2a140e); m.opacity = 1;
-      }));
-    };
-    upgradeRig(player, false);
-    waves.forEach(w => w.zombies.forEach(z => upgradeRig(z.rig, true)));
-    refreshZombies();
-    const oldSpawn = spawnWave;
-    spawnWave = () => { oldSpawn(); waves[waves.length - 1].zombies.forEach(z => upgradeRig(z.rig, true)); };
-    shade(bikeGroup);
-
-    // Face crop: player ar zombie dui jonar jonno
-    let target = -1;
-    const applyBtn = document.getElementById("applyCropBtn");
-    const playerTabBtn = document.querySelector('[data-tab="playerTab"]');
-    const setTarget = i => { target = i; applyBtn.textContent = i < 0 ? "Set Face In Frame" : `Zombie #${i + 1} e Face Bosao`; };
-    playerTabBtn.addEventListener("click", () => setTarget(-1));
-    applyBtn.onclick = () => {
-      if (!rawImg) return;
-      const out = document.createElement("canvas"); out.width = 256; out.height = 296;
-      const g = out.getContext("2d");
-      g.scale(2, 2); g.translate(64 + cropPanX, 74 + cropPanY);
-      g.rotate(cropAngle * Math.PI / 180); g.scale(cropZoom, cropZoom);
-      const s = Math.min(220 / rawImg.width, 220 / rawImg.height);
-      g.drawImage(rawImg, -rawImg.width * s / 2, -rawImg.height * s / 2, rawImg.width * s, rawImg.height * s);
-      const url = out.toDataURL("image/jpeg", 0.9);
-      if (target < 0) state.playerFaceUrl = url; else state.zombieHeads[target] = url;
-      saveState(); applyPlayerVisuals(); refreshZombies(); renderZombieSlots();
-    };
-    const oldSlots = renderZombieSlots;
-    renderZombieSlots = () => {
-      oldSlots();
-      document.querySelectorAll('#zombieSlotsGrid input[type="file"]').forEach(inp => {
+      grid.querySelectorAll('input[type="file"]').forEach(inp => {
         inp.onchange = e => {
-          const f = e.target.files[0]; if (!f) return;
-          const img = new Image();
-          img.onload = () => {
-            playerTabBtn.click(); setTarget(Number(inp.dataset.i));
-            rawImg = img; cropZoom = 1; cropAngle = 0; cropPanX = cropPanY = 0; drawCropEditor();
+          const i = Number(e.target.dataset.i); const f = e.target.files[0]; if (!f) return;
+          const r = new FileReader();
+          r.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              zCropSlot = i; zRawImg = img; zZoom = 1.1; zPanX = 0; zPanY = 0;
+              document.getElementById("zCropIdxTxt").textContent = i + 1;
+              document.getElementById("zombieCropBox").style.display = "block";
+              drawZCrop();
+            };
+            img.src = r.result;
           };
-          img.src = URL.createObjectURL(f);
+          r.readAsDataURL(f);
         };
       });
+      grid.querySelectorAll('input[type="text"]').forEach(inp => {
+        inp.oninput = e => { state.zombieNames[Number(e.target.dataset.n)] = e.target.value; saveState(); refreshZombies(); };
+      });
+    }
+    document.getElementById("addSlotBtn").onclick = () => {
+      state.slotCount = Math.min(24, state.slotCount + 2);
+      while (state.zombieHeads.length < state.slotCount) state.zombieHeads.push("");
+      while (state.zombieNames.length < state.slotCount) state.zombieNames.push(`Z-${state.zombieNames.length + 1}`);
+      saveState(); renderZombieSlots();
     };
 
-    // Pause
-    const pauseBtn = document.createElement("button");
-    pauseBtn.textContent = "PAUSE"; pauseBtn.className = "secondary";
-    document.getElementById("openOpts").before(pauseBtn);
-    const pauseBox = document.createElement("div");
-    pauseBox.className = "overlay";
-    pauseBox.innerHTML = '<div><div class="go-quote">PAUSED</div><button>Resume</button></div>';
-    document.body.appendChild(pauseBox);
-    const setPause = on => {
-      if (on && gameOver) return;
-      paused = on; moveDir = 0; keys = {}; pauseBox.classList.toggle("show", on);
+    let paused = false, gameOver = false;
+    function setPaused(val) {
+      paused = val;
+      document.getElementById("pauseOverlay").classList.toggle("show", val && !modal.classList.contains("open"));
+      document.getElementById("pauseBtn").textContent = val ? "Resume" : "Pause";
+    }
+    document.getElementById("pauseBtn").onclick = () => { if (!gameOver) setPaused(!paused); };
+    document.getElementById("resumeBtn").onclick = () => setPaused(false);
+
+    document.getElementById("openOpts").onclick = () => {
+      paused = true;
+      document.getElementById("playerNameInput").value = state.playerName;
+      document.getElementById("smokeToggle").checked = state.smokeEnabled;
+      document.getElementById("nameToggle").checked = state.namesEnabled;
+      renderZombieSlots(); drawCropEditor(); modal.classList.add("open");
     };
-    pauseBtn.onclick = () => setPause(true);
-    pauseBox.querySelector("button").onclick = () => setPause(false);
-    addEventListener("keydown", e => { if (e.key.toLowerCase() === "p" && !modal.classList.contains("open")) setPause(!paused); });
-    ["restartBtn", "openOpts"].forEach(id => document.getElementById(id).addEventListener("click", () => {
-      pauseBox.classList.remove("show"); if (id === "restartBtn") paused = false;
-    }));
-    // ===== UPGRADE END =====
+    document.getElementById("closeOptionsBtn").onclick = () => {
+      state.playerName = document.getElementById("playerNameInput").value.trim() || "REFAT";
+      state.smokeEnabled = document.getElementById("smokeToggle").checked;
+      state.namesEnabled = document.getElementById("nameToggle").checked;
+      saveState(); applyPlayerVisuals(); refreshZombies(); modal.classList.remove("open"); setPaused(false);
+    };
+
+    // Gameplay
+    const waves = [], bullets = [];
+    let playerX = 0, moveDir = 0, keys = {}, score = 0, ammo = 12, elapsed = 0, clockT = 0, spawnT = 0;
+    let bikeActive = false, bikeTimer = 0, bikeTriggered = false;
+    const scoreEl = document.getElementById("score"), timeEl = document.getElementById("timeTxt"), weatherEl = document.getElementById("weatherTxt"), bikeEl = document.getElementById("bikeTxt"), ammoEl = document.getElementById("ammoTxt");
+
+    function updateSunAndWeather(t) {
+      const phase = (t % DAY_CYCLE_SECONDS) / DAY_CYCLE_SECONDS;
+      const angle = phase * Math.PI * 2;
+      sunMesh.position.set(18, Math.sin(angle) * 34 + 6, -Math.cos(angle) * 55 - 15);
+      moonMesh.position.set(-18, -Math.sin(angle) * 34 + 6, Math.cos(angle) * 55 - 15);
+      dirLight.position.copy(sunMesh.position);
+
+      const dayFactor = Math.max(0, Math.sin(angle));
+      const morningCol = new THREE.Color(0x7dd3fc), sunsetCol = new THREE.Color(0xf97316), nightCol = new THREE.Color(0x090d16);
+      let label = "Morning";
+      if (phase < 0.25) { skyColor.copy(morningCol); label = "Morning"; }
+      else if (phase < 0.5) { skyColor.copy(morningCol).lerp(sunsetCol, (phase - 0.25) * 4); label = "Sunset"; }
+      else if (phase < 0.78) { skyColor.copy(sunsetCol).lerp(nightCol, Math.min(1, (phase - 0.5) * 3.5)); label = "Night"; }
+      else { skyColor.copy(nightCol).lerp(morningCol, (phase - 0.78) / 0.22); label = "Dawn"; }
+
+      scene.background.copy(skyColor); scene.fog.color.copy(skyColor);
+      ambientLight.intensity = 0.3 + dayFactor * 0.65;
+      dirLight.intensity = 0.2 + dayFactor * 1.65;
+      weatherEl.textContent = label;
+    }
+
+    function shootBullet() {
+      if (paused || gameOver || ammo <= 0) return;
+      ammo--; ammoEl.textContent = ammo;
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+      b.position.set(playerX, 1.5, -1.2); scene.add(b); bullets.push(b);
+    }
+    window.addEventListener("keydown", e => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (e.code === "Space") shootBullet();
+      if (k === "p" && !gameOver) setPaused(!paused);
+    });
+    window.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+    function bindHold(id, dir) {
+      const el = document.getElementById(id);
+      el.onpointerdown = () => moveDir = dir;
+      el.onpointerup = el.onpointerleave = el.onpointercancel = () => { if (moveDir === dir) moveDir = 0; };
+    }
+    bindHold("btnLeft", -1); bindHold("btnRight", 1);
+    document.getElementById("btnShoot").onpointerdown = shootBullet;
+
+    function refreshZombies() {
+      const valid = state.zombieHeads.map((u, i) => u ? i : -1).filter(i => i >= 0);
+      waves.forEach(w => w.zombies.forEach(z => {
+        const slot = valid.length ? valid[z.seed % valid.length] : (z.seed % state.slotCount);
+        const tex = loadTex(state.zombieHeads[slot]);
+        z.rig.facePlane.material.map = tex; z.rig.facePlane.material.opacity = tex ? 1 : 0; z.rig.facePlane.material.needsUpdate = true;
+        const label = state.zombieNames[slot] || DEFAULT_NAMES[slot % DEFAULT_NAMES.length];
+        z.rig.namePlane.material.map = makeNameTexture(label, "#3f6212"); z.rig.namePlane.material.needsUpdate = true;
+        z.rig.namePlane.visible = state.namesEnabled;
+        z.rig.smokePuffs.forEach(p => p.visible = state.smokeEnabled);
+      }));
+    }
+
+    function spawnWave() {
+      const count = 3 + Math.floor(Math.random() * 2);
+      const lanes = [0, 1, 2, 3].sort(() => Math.random() - 0.5).slice(0, count);
+      const zPos = -66;
+      const zombies = lanes.map(lane => {
+        const rig = createHumanRig(0x4d7c0f, true, "ZOMBIE");
+        rig.root.position.set(LANE_X[lane], 0, zPos); scene.add(rig.root);
+        return { rig, lane, hp: 2, seed: Math.floor(Math.random() * 999), phase: Math.random() * 6 };
+      });
+      waves.push({ z: zPos, zombies, passed: false });
+      refreshZombies();
+    }
+
+    function resetGame() {
+      waves.forEach(w => w.zombies.forEach(z => scene.remove(z.rig.root))); waves.length = 0;
+      bullets.forEach(b => scene.remove(b)); bullets.length = 0;
+      score = 0; ammo = 12; elapsed = 0; playerX = 0; spawnT = 0;
+      bikeActive = false; bikeTimer = 0; bikeTriggered = false;
+      bikeGroup.visible = false; player.root.position.y = 0;
+      scoreEl.textContent = 0; timeEl.textContent = 0; bikeEl.textContent = "OFF"; ammoEl.textContent = 12;
+      gameOver = false; setPaused(false);
+      document.getElementById("gameOverOverlay").classList.remove("show");
+      showIntroBanner(); spawnWave();
+    }
+    document.getElementById("restartBtn").onclick = resetGame;
+    document.getElementById("overlayRestart").onclick = resetGame;
+    spawnWave();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (paused) { renderer.render(scene, camera); return; }
+      const dt = 0.016;
+
+      if (!gameOver) {
+        clockT += dt; elapsed += dt; timeEl.textContent = Math.floor(elapsed);
+        updateSunAndWeather(elapsed);
+
+        if (elapsed >= BIKE_START_TIME && !bikeTriggered) {
+          bikeTriggered = true; bikeActive = true; bikeTimer = BIKE_DURATION; bikeGroup.visible = true;
+        }
+        if (bikeActive) {
+          bikeTimer -= dt; bikeEl.textContent = `${Math.max(0, Math.ceil(bikeTimer))}s`;
+          if (bikeTimer <= 0) { bikeActive = false; bikeGroup.visible = false; player.root.position.y = 0; bikeEl.textContent = "OFF"; }
+        }
+
+        let dir = moveDir;
+        if (keys["arrowleft"] || keys["a"]) dir = -1;
+        if (keys["arrowright"] || keys["d"]) dir = 1;
+        playerX = Math.max(-5.6, Math.min(5.6, playerX + dir * 10.5 * dt));
+        player.root.position.x = playerX;
+
+        if (bikeActive) {
+          bikeGroup.position.set(playerX, 0, 0); player.root.position.y = 0.55;
+          player.leftLeg.rotation.x = -0.6; player.rightLeg.rotation.x = -0.6;
+          player.leftArm.rotation.x = -0.9; player.rightArm.rotation.x = -0.9;
+          wFront.rotation.x -= FIXED_SPEED * dt * 1.4; wBack.rotation.x -= FIXED_SPEED * dt * 1.4;
+        } else {
+          player.root.position.y = 0;
+          player.leftLeg.rotation.x = Math.sin(clockT * 12) * 0.65; player.rightLeg.rotation.x = -Math.sin(clockT * 12) * 0.65;
+          player.leftArm.rotation.x = -Math.sin(clockT * 12) * 0.55; player.rightArm.rotation.x = Math.sin(clockT * 12) * 0.55;
+        }
+
+        stripes.forEach(s => { s.position.z += FIXED_SPEED * dt; if (s.position.z > 8) s.position.z -= 84; });
+        streetProps.forEach(p => { p.position.z += FIXED_SPEED * dt; if (p.position.z > 14) p.position.z -= 96; });
+
+        spawnT += dt; if (spawnT > 1.85) { spawnT = 0; spawnWave(); }
+
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const b = bullets[i]; b.position.z -= 36 * dt; let hit = false;
+          for (const w of waves) {
+            for (let j = w.zombies.length - 1; j >= 0; j--) {
+              const z = w.zombies[j];
+              if (Math.abs(b.position.z - w.z) < 1.3 && Math.abs(b.position.x - LANE_X[z.lane]) < 1.0) {
+                z.hp--; hit = true;
+                if (z.hp <= 0) { scene.remove(z.rig.root); w.zombies.splice(j, 1); score += 2; scoreEl.textContent = score; }
+                break;
+              }
+            }
+            if (hit) break;
+          }
+          if (hit || b.position.z < -78) { scene.remove(b); bullets.splice(i, 1); }
+        }
+
+        for (let i = waves.length - 1; i >= 0; i--) {
+          const w = waves[i]; w.z += FIXED_SPEED * dt;
+          for (let j = w.zombies.length - 1; j >= 0; j--) {
+            const z = w.zombies[j]; z.rig.root.position.z = w.z;
+            const t = clockT * 10 + z.phase;
+            z.rig.leftLeg.rotation.x = Math.sin(t) * 0.7; z.rig.rightLeg.rotation.x = -Math.sin(t) * 0.7;
+            z.rig.leftArm.rotation.x = -1.1 + Math.sin(t) * 0.25; z.rig.rightArm.rotation.x = -1.1 - Math.sin(t) * 0.25;
+
+            if (state.smokeEnabled) {
+              z.rig.smokePuffs.forEach((puff, idx) => {
+                const c = (clockT * 1.6 + z.phase + idx * 0.25) % 1;
+                puff.position.set(0.06 + c * 0.25, -0.05 + c * 0.9, 0.78 + c * 0.7);
+                puff.scale.setScalar(0.5 + c * 1.4); puff.material.opacity = (1 - c) * 0.55;
+              });
+            }
+
+            if (w.z > -1.1 && w.z < 1.1 && Math.abs(playerX - LANE_X[z.lane]) < 0.95) {
+              if (bikeActive) {
+                scene.remove(z.rig.root); w.zombies.splice(j, 1); score += 3; scoreEl.textContent = score;
+              } else {
+                gameOver = true;
+                if (score > state.bestScore) { state.bestScore = score; saveState(); }
+                document.getElementById("finalScoreTxt").textContent = `Score: ${score} | Best: ${state.bestScore}`;
+                document.getElementById("gameOverOverlay").classList.add("show");
+              }
+            }
+          }
+          if (!w.passed && w.z > 1.4) { w.passed = true; score += w.zombies.length; scoreEl.textContent = score; }
+          if (w.z > 10) { w.zombies.forEach(z => scene.remove(z.rig.root)); waves.splice(i, 1); }
+        }
+      }
+
+      camera.position.set(playerX * 0.65, bikeActive ? 4.8 : 4.4, bikeActive ? 7.2 : 6.4);
+      camera.lookAt(playerX * 0.4, 1.8, -14);
+      renderer.render(scene, camera);
+    }
+
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+    animate();
+  </script>
+</body>
+</html>
