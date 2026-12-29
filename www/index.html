@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Custom Head Zombie Rush</title>
+  <style>
+    body { margin: 0; background: #0f172a; color: #f8fafc; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 12px; box-sizing: border-box; }
+    .top-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; margin-bottom: 10px; }
+    button { background: #22c55e; color: #052e16; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #334155; color: #f8fafc; }
+    canvas { background: #1e293b; border: 2px solid #38bdf8; border-radius: 12px; touch-action: none; max-width: 100%; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); place-items: center; z-index: 20; padding: 16px; }
+    .modal.open { display: grid; }
+    .panel { background: #0f172a; border: 1px solid #475569; border-radius: 14px; padding: 16px; width: 100%; max-width: 390px; }
+    .slots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 12px 0; }
+    .slot { border: 1px dashed #64748b; border-radius: 10px; padding: 8px; text-align: center; background: #1e293b; }
+    .slot img { width: 72px; height: 72px; object-fit: contain; display: block; margin: 0 auto 6px; background: #0f172a; border-radius: 8px; }
+    .slot input { width: 100%; font-size: 11px; }
+    .row { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div>Score: <strong id="score">0</strong></div>
+    <button id="openOpts" class="secondary">Options (PNG Heads)</button>
+    <button id="restartBtn">Restart</button>
+  </div>
+
+  <canvas id="game" width="380" height="580"></canvas>
+
+  <div id="optionsModal" class="modal">
+    <div class="panel">
+      <h3 style="margin:0 0 6px;">Zombie Head Options (PNG)</h3>
+      <p style="margin:0; font-size:12px; color:#94a3b8;">গ্যালারি থেকে ৩–৪টা PNG মাথা সিলেক্ট করুন। আলাদা কোনো ডিফল্ট মাথা লাগবে না।</p>
+      <div class="slots" id="slotsContainer"></div>
+      <div class="row">
+        <button id="clearHeads" class="secondary">Clear All</button>
+        <button id="saveClose">Save & Play</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const modal = document.getElementById("optionsModal");
+    const slotsContainer = document.getElementById("slotsContainer");
+
+    const STORAGE_KEY = "zombie_custom_heads_v1";
+    const SLOT_COUNT = 4;
+
+    let headDataUrls = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    let headImages = [];
+
+    function rebuildHeadImages() {
+      headImages = Array.from({ length: SLOT_COUNT }, (_, i) => {
+        const src = headDataUrls[i];
+        if (!src) return null;
+        const img = new Image();
+        img.src = src;
+        return img;
+      });
+    }
+
+    function renderSlotsUI() {
+      slotsContainer.innerHTML = "";
+      for (let i = 0; i < SLOT_COUNT; i++) {
+        const div = document.createElement("div");
+        div.className = "slot";
+        const preview = headDataUrls[i] || "";
+        div.innerHTML = `
+          <div style="font-size:12px; margin-bottom:4px;">Head #${i + 1}</div>
+          ${preview ? `<img src="${preview}" alt="Head ${i + 1}" />` : `<div style="height:72px;display:grid;place-items:center;font-size:11px;color:#64748b;">No PNG</div>`}
+          <input type="file" accept="image/png,image/*" data-idx="${i}" />
+        `;
+        slotsContainer.appendChild(div);
+      }
+
+      slotsContainer.querySelectorAll('input[type="file"]').forEach(input => {
+        input.addEventListener("change", e => {
+          const idx = Number(e.target.dataset.idx);
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            headDataUrls[idx] = reader.result;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(headDataUrls));
+            rebuildHeadImages();
+            renderSlotsUI();
+          };
+          reader.readAsDataURL(file);
+        });
+      });
+    }
+
+    document.getElementById("openOpts").onclick = () => { paused = true; renderSlotsUI(); modal.classList.add("open"); };
+    document.getElementById("clearHeads").onclick = () => {
+      headDataUrls = [];
+      localStorage.removeItem(STORAGE_KEY);
+      rebuildHeadImages();
+      renderSlotsUI();
+    };
+    document.getElementById("saveClose").onclick = () => { modal.classList.remove("open"); paused = false; };
+
+    rebuildHeadImages();
+
+    const COLS = 4;
+    const COL_W = canvas.width / COLS;
+    let player = { x: canvas.width / 2 - 22, y: 500, w: 44, h: 44, speed: 6 };
+    let waves = [];
+    let keys = {};
+    let score = 0, frame = 0, gameOver = false, paused = false;
+
+    function resetGame() {
+      waves = [];
+      score = 0;
+      frame = 0;
+      gameOver = false;
+      player.x = canvas.width / 2 - 22;
+      scoreEl.textContent = 0;
+    }
+
+    document.getElementById("restartBtn").onclick = resetGame;
+
+    window.addEventListener("keydown", e => {
+      keys[e.key.toLowerCase()] = true;
+      if (gameOver && e.key.toLowerCase() === "r") resetGame();
+    });
+    window.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+    canvas.addEventListener("pointermove", e => {
+      if (paused || gameOver) return;
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const px = (e.clientX - rect.left) * scaleX;
+      player.x = Math.max(4, Math.min(canvas.width - player.w - 4, px - player.w / 2));
+    });
+
+    function spawnWave() {
+      const count = 3 + Math.floor(Math.random() * 2);
+      const chosenCols = [0, 1, 2, 3].sort(() => Math.random() - 0.5).slice(0, count);
+      const speed = 2.4 + Math.min(4.2, score * 0.03);
+
+      const zombies = chosenCols.map((col, idx) => {
+        const available = headImages.map((img, i) => img ? i : -1).filter(i => i !== -1);
+        const headIdx = available.length ? available[idx % available.length] : (idx % SLOT_COUNT);
+        return {
+          x: col * COL_W + 14,
+          y: -90,
+          w: COL_W - 28,
+          h: 78,
+          headIdx,
+          hp: 1 + Math.floor(Math.random() * 3)
+        };
+      });
+
+      waves.push({ y: -90, speed, zombies, passed: false });
+    }
+
+    function drawZombie(z) {
+      ctx.fillStyle = "#3f6212";
+      ctx.beginPath();
+      ctx.roundRect(z.x + 12, z.y + 38, z.w - 24, z.h - 38, 8);
+      ctx.fill();
+
+      const img = headImages[z.headIdx];
+      const headSize = z.w + 4;
+      const hx = z.x - 2;
+      const hy = z.y - 6;
+
+      if (img && img.complete && img.naturalWidth > 0) {
+        ctx.drawImage(img, hx, hy, headSize, headSize * 0.82);
+      } else {
+        ctx.strokeStyle = "#94a3b8";
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(hx + 8, hy + 4, headSize - 16, headSize * 0.65);
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "10px sans-serif";
+        ctx.fillText(`PNG #${z.headIdx + 1}`, hx + 12, hy + 28);
+      }
+    }
+
+    function loop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      for (let c = 1; c < COLS; c++) {
+        ctx.beginPath();
+        ctx.moveTo(c * COL_W, 0);
+        ctx.lineTo(c * COL_W, canvas.height);
+        ctx.stroke();
+      }
+
+      if (!paused && !gameOver) {
+        frame++;
+        if (keys["arrowleft"] || keys["a"]) player.x -= player.speed;
+        if (keys["arrowright"] || keys["d"]) player.x += player.speed;
+        player.x = Math.max(4, Math.min(canvas.width - player.w - 4, player.x));
+
+        if (frame % 95 === 0 || (waves.length === 0 && frame === 1)) spawnWave();
+
+        for (let i = waves.length - 1; i >= 0; i--) {
+          const w = waves[i];
+          w.y += w.speed;
+          for (const z of w.zombies) {
+            z.y = w.y;
+            const hit =
+              player.x < z.x + z.w - 6 &&
+              player.x + player.w > z.x + 6 &&
+              player.y < z.y + z.h - 4 &&
+              player.y + player.h > z.y + 10;
+            if (hit) gameOver = true;
+          }
+          if (!w.passed && w.y > player.y + player.h) {
+            w.passed = true;
+            score += w.zombies.length;
+            scoreEl.textContent = score;
+          }
+          if (w.y > canvas.height + 120) waves.splice(i, 1);
+        }
+      }
+
+      waves.forEach(w => w.zombies.forEach(drawZombie));
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.roundRect(player.x, player.y, player.w, player.h, 10);
+      ctx.fill();
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 12px sans-serif";
+      ctx.fillText("YOU", player.x + 9, player.y + 27);
+
+      if (gameOver) {
+        ctx.fillStyle = "rgba(2,6,23,0.75)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "28px sans-serif";
+        ctx.fillText("Game Over!", 112, 265);
+        ctx.font = "15px sans-serif";
+        ctx.fillText("Restart বা R চেপে আবার খেলুন", 82, 302);
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
